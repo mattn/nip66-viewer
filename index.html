@@ -143,10 +143,12 @@ function parseEvent(ev) {
 
   const nips = [];
   const reqs = {};
+  let hasReqs = false;
   let geohash = null;
   for (const t of tags) {
     if (t[0] === "N") nips.push(t[1]);
     else if (t[0] === "R") {
+      hasReqs = true;
       const v = t[1] || "";
       if (v.startsWith("!")) reqs[v.slice(1)] = false;
       else reqs[v] = true;
@@ -173,14 +175,14 @@ function parseEvent(ev) {
 
   return {
     url,
-    network: tagFirst(tags, "n") || "clearnet",
+    network: tagFirst(tags, "n"),
     rttOpen, rttRead,
+    hasReqs,
     auth: reqs.auth === true,
     payment: reqs.payment === true,
     pow: reqs.pow === true,
     nips: nips.sort((a, b) => (+a || 0) - (+b || 0)),
     declared, observed, cdn,
-    country: declared || (cdn ? "" : observed), // sort/search key
     isp,
     geohash,
     name: (nip11 && nip11.name) || "",
@@ -207,23 +209,36 @@ function num(v) {
   return isNaN(n) ? null : n;
 }
 
-// merge keeps one aggregated record per relay URL: latest event wins for the
-// displayed values, and we count how many distinct monitors reported it.
+// merge keeps one aggregated record per relay URL. Monitors publish different
+// subsets of the tags (some only the RTTs), so every value comes from the latest
+// report that has it instead of from the latest report as a whole.
 function merge(rec) {
-  const cur = byRelay.get(rec.url);
-  if (!cur) {
-    rec.monitorSet = new Set([rec.monitor]);
-    rec.monitors = 1;
-    byRelay.set(rec.url, rec);
-    return;
-  }
-  cur.monitorSet.add(rec.monitor);
-  cur.monitors = cur.monitorSet.size;
-  if (rec.createdAt >= cur.createdAt) {
-    rec.monitorSet = cur.monitorSet;
-    rec.monitors = cur.monitorSet.size;
-    byRelay.set(rec.url, rec);
-  }
+  const reports = byRelay.get(rec.url)?.reports || new Map();
+  const prev = reports.get(rec.monitor);
+  if (!prev || rec.createdAt >= prev.createdAt) reports.set(rec.monitor, rec);
+  byRelay.set(rec.url, aggregate(rec.url, reports));
+}
+
+function aggregate(url, reports) {
+  const latest = [...reports.values()].sort((a, b) => b.createdAt - a.createdAt);
+  const pick = (has) => latest.find(has) || latest[0];
+  const reqs = pick(r => r.hasReqs);
+  const info = pick(r => r.nip11);
+  const host = pick(r => r.observed || r.isp || r.cdn);
+  return {
+    url,
+    network: pick(r => r.network).network || "clearnet",
+    rttOpen: pick(r => r.rttOpen != null).rttOpen,
+    rttRead: pick(r => r.rttRead != null).rttRead,
+    auth: reqs.auth, payment: reqs.payment, pow: reqs.pow,
+    nips: pick(r => r.nips.length).nips,
+    nip11: info.nip11, name: info.name, description: info.description, declared: info.declared,
+    observed: host.observed, cdn: host.cdn, isp: host.isp,
+    country: info.declared || (host.cdn ? "" : host.observed), // sort/search key
+    geohash: pick(r => r.geohash).geohash,
+    monitors: reports.size,
+    reports,
+  };
 }
 
 function connect() {
