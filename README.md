@@ -24,8 +24,8 @@ bar to view reports stored on a different relay.
 ## Features
 
 - **Per-relay aggregation** — one row per relay even when many monitors report
-  it; the latest observation is shown and the number of reporting monitors is
-  counted.
+  it; each value comes from the latest report that has it, and the number of
+  reporting monitors is counted.
 - **Sort & filter** — sort by latency (`rtt-open`/`rtt-read`), supported NIP
   count, monitor count, country, etc.; filter by text and toggle
   *clearnet only* / *no-auth only* / *free only*.
