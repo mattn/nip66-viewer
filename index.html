@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>NIP-66 Relay Monitor Viewer</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
 <style>
   :root {
     --bg: #14161a;
@@ -160,8 +161,8 @@ function parseEvent(ev) {
   let nip11 = null;
   try { if (ev.content) nip11 = JSON.parse(ev.content); } catch (_) {}
 
-  const rttOpen = num(tagFirst(tags, "rtt-open"));
-  const rttRead = num(tagFirst(tags, "rtt-read"));
+  const rttOpen = rttMs(tagFirst(tags, "rtt-open"));
+  const rttRead = rttMs(tagFirst(tags, "rtt-read"));
 
   // Country resolution (option 3): the NIP-11 self-declaration is authoritative,
   // the geo-IP observation is a fallback, and an anycast CDN in front makes the
@@ -207,6 +208,14 @@ function num(v) {
   if (v == null) return null;
   const n = parseInt(v, 10);
   return isNaN(n) ? null : n;
+}
+
+// rttMs parses a round-trip-time tag. An actual round trip is never 0 ms, so a
+// value of 0 (or negative) is the monitor's "not measured" sentinel and is
+// treated as missing — otherwise it would sort as the fastest relay.
+function rttMs(v) {
+  const n = num(v);
+  return n != null && n > 0 ? n : null;
 }
 
 // merge keeps one aggregated record per relay URL. Monitors publish different
